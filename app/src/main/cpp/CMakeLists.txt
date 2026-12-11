@@ -7,12 +7,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(oboe REQUIRED CONFIG)
 
 # --- Integração do sfizz (lib SFZ) ---
-# Baixa e compila o sfizz automaticamente durante o configure do CMake.
+# Vendoring: fontes do sfizz e dependências CPM ficam em third_party/,
+# sem depender de internet no runner do CI.
+set(CPM_SOURCE_CACHE "${CMAKE_CURRENT_SOURCE_DIR}/third_party/cpm-source-cache" CACHE PATH "CPM source cache")
+
 include(FetchContent)
 FetchContent_Declare(
     sfizz
-    GIT_REPOSITORY https://github.com/sfztools/sfizz.git
-    GIT_BRANCH     main
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/sfizz"
 )
 # Desabilita features pesadas/desnecessárias para o StageKit.
 set(SFIZZ_SHARED OFF CACHE STRING "" FORCE)

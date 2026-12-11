@@ -1,0 +1,77 @@
+include(CTest)
+include(Catch)
+
+set(SFIZZ_TEST_SOURCES
+    DirectRegionT.cpp
+    RegionValuesT.cpp
+    RegionValuesSetT.cpp
+    TestHelpers.h
+    TestHelpers.cpp
+    ParsingT.cpp
+    BindingsT.cpp
+    HelpersT.cpp
+    AudioBufferT.cpp
+    ADSREnvelopeT.cpp
+    EGDescriptionT.cpp
+    RangeT.cpp
+    OpcodeT.cpp
+    BufferT.cpp
+    SIMDHelpersT.cpp
+    FilesT.cpp
+    MidiStateT.cpp
+    InterpolatorsT.cpp
+    SmoothersT.cpp
+    PolyphonyT.cpp
+    RegionActivationT.cpp
+    RegionValueComputationsT.cpp
+    SfzHelpersT.cpp
+    FlexEGT.cpp
+    EventEnvelopesT.cpp
+    MainT.cpp
+    SynthT.cpp
+    CurveT.cpp
+    RegionTriggersT.cpp
+    FloatHelpersT.cpp
+    RandomHelpersT.cpp
+    WavetablesT.cpp
+    SemaphoreT.cpp
+    SwapAndPopT.cpp
+    TuningT.cpp
+    ConcurrencyT.cpp
+    ModulationsT.cpp
+    LFOT.cpp
+    MessagingT.cpp
+    OversamplerT.cpp
+    MemoryT.cpp
+    AudioFilesT.cpp
+    DataHelpers.h
+    DataHelpers.cpp
+    Catch.h
+)
+
+add_executable(sfizz_tests ${SFIZZ_TEST_SOURCES})
+if(TARGET sfizz_render)
+    target_sources(sfizz_tests PRIVATE SfizzRenderT.cpp)
+    target_compile_definitions(sfizz_tests PRIVATE
+        "SFIZZ_RENDER_BIN=\"$<TARGET_FILE:sfizz_render>\""
+    )
+    target_link_libraries(sfizz_tests PRIVATE sfizz::fmidi)
+    add_dependencies(sfizz_tests sfizz_render)
+endif()
+target_compile_definitions(sfizz_tests PRIVATE
+    "SFIZZ_TEST_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\""
+    "SFIZZ_TEST_FILES=\"${CMAKE_CURRENT_SOURCE_DIR}/TestFiles\""
+)
+target_link_libraries(sfizz_tests PRIVATE
+    Catch2::Catch2
+    sfizz::internal
+    sfizz::static
+    sfizz::spin_mutex
+    sfizz::jsl
+    sfizz::filesystem
+    st_audiofile
+    sfizz_compile_options
+)
+sfizz_enable_lto_if_needed(sfizz_tests)
+sfizz_enable_fast_math(sfizz_tests)
+catch_discover_tests(sfizz_tests)
