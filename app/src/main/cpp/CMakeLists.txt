@@ -12,6 +12,9 @@ set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fuse-ld=lld")
 set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fuse-ld=lld")
 set(CMAKE_STATIC_LINKER_FLAGS "${CMAKE_STATIC_LINKER_FLAGS} -fuse-ld=lld")
 
+# Desabilita IPO/LTO do sfizz (testes internos usam linker gold, indisponível no NDK).
+set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
+
 # --- Integração do sfizz (lib SFZ) ---
 # Vendoring: fontes do sfizz e dependências CPM ficam em third_party/,
 # sem depender de internet no runner do CI.
