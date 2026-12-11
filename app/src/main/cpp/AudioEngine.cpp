@@ -2,7 +2,7 @@
 
 #include "SoundFont.h"
 #include "SoundFontSf2.h"
-#include "SoundFontSfz.h"
+#include "SoundFontSfzz.h"
 
 #include <android/log.h>
 
@@ -103,7 +103,7 @@ int AudioEngine::loadSoundFont(const std::string& path) {
                 std::tolower(static_cast<unsigned char>(ext[3])) == 'z';
     }
 
-    auto backend = isSfz ? static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSfz>())
+    auto backend = isSfz ? static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSfzz>())
                          : static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSf2>());
 
     const int count = backend->load(path, sampleRate_.load());
