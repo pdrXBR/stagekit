@@ -12,7 +12,7 @@ include(FetchContent)
 FetchContent_Declare(
     sfizz
     GIT_REPOSITORY https://github.com/sfztools/sfizz.git
-    GIT_TAG        main
+    GIT_BRANCH     main
 )
 # Desabilita features pesadas/desnecessárias para o StageKit.
 set(SFIZZ_SHARED OFF CACHE STRING "" FORCE)
