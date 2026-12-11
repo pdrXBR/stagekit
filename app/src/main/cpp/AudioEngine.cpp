@@ -95,11 +95,12 @@ void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
 int AudioEngine::loadSoundFont(const std::string& path) {
     // Escolhe o backend pela extensão do arquivo.
     bool isSfz = false;
-    if (path.size() >= 4 &&
-        std::equal(path.rbegin(), path.rbegin() + 4, ".sfz".rbegin(),
-                   [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) ==
-                                             std::tolower(static_cast<unsigned char>(b)); })) {
-        isSfz = true;
+    if (path.size() >= 4) {
+        const char* ext = path.c_str() + path.size() - 4;
+        isSfz = std::tolower(static_cast<unsigned char>(ext[0])) == '.' &&
+                std::tolower(static_cast<unsigned char>(ext[1])) == 's' &&
+                std::tolower(static_cast<unsigned char>(ext[2])) == 'f' &&
+                std::tolower(static_cast<unsigned char>(ext[3])) == 'z';
     }
 
     auto backend = isSfz ? static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSfz>())
