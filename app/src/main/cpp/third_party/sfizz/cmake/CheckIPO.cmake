@@ -12,7 +12,15 @@ if(CMAKE_VERSION VERSION_LESS 3.9)
 endif()
 
 include(CheckIPOSupported)
-check_ipo_supported(RESULT result OUTPUT output)
+
+# Android NDK não suporta linker 'gold' usado nos testes de IPO do sfizz.
+# Força result = FALSE para pular o teste e evitar falha de configure.
+if(CMAKE_SYSTEM_NAME STREQUAL "Android")
+    set(result FALSE)
+    set(output "IPO skipped on Android (no gold linker)")
+else()
+    check_ipo_supported(RESULT result OUTPUT output)
+endif()
 
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL armv7l)
     set(ENABLE_LTO OFF CACHE BOOL "" FORCE)
