@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstring>
 #include <oboe/Oboe.h>
 
 #include <atomic>
@@ -9,9 +8,9 @@
 #include <string>
 #include <vector>
 
-struct tsf;
+class SoundFont;
 
-// Motor de áudio: Oboe (saída de baixa latência) + TinySoundFont (sampler SF2).
+// Motor de áudio: Oboe (saída de baixa latência) + backend de SoundFont (SF2/SFZ).
 // Threads:
 //  - UI / MIDI: chamam noteOn/noteOff/etc. (só enfileiram eventos)
 //  - Áudio (RT): onAudioReady drena a fila e renderiza o buffer
@@ -61,14 +60,11 @@ private:
     std::shared_ptr<oboe::AudioStream> stream_;
 
     std::mutex sfMutex_;  // protege sf_ (callback usa try_lock)
-    tsf* sf_ = nullptr;
+    std::unique_ptr<SoundFont> sf_;
 
     std::mutex eventMutex_;  // protege events_ (callback usa try_lock)
     std::vector<Event> events_;
     std::vector<Event> rtEvents_;  // só a thread de áudio mexe
-
-    std::mutex namesMutex_;
-    std::vector<std::string> presetNames_;
 
     std::atomic<float> volume_{0.8f};
     std::atomic<int> sampleRate_{48000};

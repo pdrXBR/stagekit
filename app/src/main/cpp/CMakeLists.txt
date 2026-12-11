@@ -8,6 +8,8 @@ find_package(oboe REQUIRED CONFIG)
 
 add_library(stagekit SHARED
         native-lib.cpp
-        AudioEngine.cpp)
+        AudioEngine.cpp
+        SoundFontSf2.cpp
+        SoundFontSfz.cpp)
 
 target_link_libraries(stagekit oboe::oboe log android)

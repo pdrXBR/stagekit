@@ -1,7 +1,8 @@
-#define TSF_IMPLEMENTATION
-#include "tsf.h"
-
 #include "AudioEngine.h"
+
+#include "SoundFont.h"
+#include "SoundFontSf2.h"
+#include "SoundFontSfz.h"
 
 #include <android/log.h>
 
@@ -21,13 +22,11 @@ AudioEngine::AudioEngine() {
 
 AudioEngine::~AudioEngine() {
     stop();
-    tsf* old = nullptr;
+    std::unique_ptr<SoundFont> old = nullptr;
     {
         std::lock_guard<std::mutex> lk(sfMutex_);
-        old = sf_;
-        sf_ = nullptr;
+        old = std::move(sf_);
     }
-    if (old) tsf_close(old);
 }
 
 bool AudioEngine::start() {
@@ -55,10 +54,7 @@ bool AudioEngine::start() {
     stream_->setBufferSizeInFrames(stream_->getFramesPerBurst() * 2);
     sampleRate_.store(stream_->getSampleRate());
 
-    {
-        std::lock_guard<std::mutex> sl(sfMutex_);
-        if (sf_) tsf_set_output(sf_, TSF_STEREO_INTERLEAVED, sampleRate_.load(), 0.0f);
-    }
+    if (sf_) sf_->setSampleRate(sampleRate_.load());
 
     r = stream_->requestStart();
     if (r != oboe::Result::OK) {
@@ -97,99 +93,100 @@ void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
 }
 
 int AudioEngine::loadSoundFont(const std::string& path) {
-    tsf* nf = tsf_load_filename(path.c_str());
-    if (!nf) {
-        LOGE("tsf_load_filename falhou: %s", path.c_str());
-        return -1;
+    // Escolhe o backend pela extensão do arquivo.
+    bool isSfz = false;
+    if (path.size() >= 4 &&
+        std::equal(path.rbegin(), path.rbegin() + 4, ".sfz".rbegin(),
+                   [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) ==
+                                             std::tolower(static_cast<unsigned char>(b)); })) {
+        isSfz = true;
     }
-    const int count = tsf_get_presetcount(nf);
+
+    auto backend = isSfz ? static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSfz>())
+                         : static_cast<std::unique_ptr<SoundFont>>(std::make_unique<SoundFontSf2>());
+
+    const int count = backend->load(path, sampleRate_.load());
     if (count <= 0) {
-        tsf_close(nf);
+        LOGE("falha ao carregar sound font: %s", path.c_str());
         return -1;
     }
 
-    tsf_set_output(nf, TSF_STEREO_INTERLEAVED, sampleRate_.load(), 0.0f);
-    tsf_set_max_voices(nf, kMaxVoices);          // pré-aloca (evita malloc na thread de áudio)
-    tsf_channel_set_presetindex(nf, 0, 0);       // inicializa o canal 0 já no load
-
-    // Cache dos nomes (sanitizados pra JNI/UTF-8).
-    std::vector<std::string> names;
-    names.reserve(count);
-    for (int i = 0; i < count; i++) {
-        const char* raw = tsf_get_presetname(nf, i);
-        std::string n = raw ? raw : "";
-        for (char& c : n) {
-            unsigned char u = static_cast<unsigned char>(c);
-            if (u < 0x20 || u >= 0x7F) c = '?';
-        }
-        if (n.empty()) n = "Preset " + std::to_string(i + 1);
-        names.push_back(std::move(n));
-    }
-
-    tsf* old = nullptr;
+    std::unique_ptr<SoundFont> old = nullptr;
     {
         std::lock_guard<std::mutex> lk(sfMutex_);
-        old = sf_;
-        sf_ = nf;
+        old = std::move(sf_);
+        sf_ = std::move(backend);
     }
-    {
-        std::lock_guard<std::mutex> lk(namesMutex_);
-        presetNames_ = std::move(names);
-    }
-    if (old) tsf_close(old);
 
-    LOGI("SoundFont carregado: %d presets", count);
+    LOGI("SoundFont carregado: %d presets (%s)", count, isSfz ? "SFZ" : "SF2");
     return count;
 }
 
 std::string AudioEngine::presetName(int index) {
-    std::lock_guard<std::mutex> lk(namesMutex_);
-    if (index < 0 || index >= static_cast<int>(presetNames_.size())) return "";
-    return presetNames_[index];
+    std::lock_guard<std::mutex> lk(sfMutex_);
+    if (!sf_) return "";
+    return sf_->getPresetName(index);
 }
 
 bool AudioEngine::setPreset(int channel, int presetIndex) {
     int count;
     {
-        std::lock_guard<std::mutex> lk(namesMutex_);
-        count = static_cast<int>(presetNames_.size());
+        std::lock_guard<std::mutex> lk(sfMutex_);
+        if (!sf_) return false;
+        count = sf_->getPresetCount();
     }
     if (presetIndex < 0 || presetIndex >= count) return false;
     push(EventType::Preset, channel, presetIndex, 0);
     return true;
 }
 
-void AudioEngine::noteOn(int ch, int key, int vel) { push(EventType::NoteOn, ch, key, vel); }
-void AudioEngine::noteOff(int ch, int key) { push(EventType::NoteOff, ch, key, 0); }
-void AudioEngine::control(int ch, int cc, int value) { push(EventType::Control, ch, cc, value); }
-void AudioEngine::pitchBend(int ch, int v14) { push(EventType::PitchBend, ch, v14, 0); }
-void AudioEngine::allNotesOff() { push(EventType::AllNotesOff, 0, 0, 0); }
+void AudioEngine::noteOn(int ch, int key, int vel) {
+    push(EventType::NoteOn, ch, key, vel);
+}
+
+void AudioEngine::noteOff(int ch, int key) {
+    push(EventType::NoteOff, ch, key, 0);
+}
+
+void AudioEngine::control(int ch, int cc, int value) {
+    push(EventType::Control, ch, cc, value);
+}
+
+void AudioEngine::pitchBend(int ch, int value14) {
+    push(EventType::PitchBend, ch, value14, 0);
+}
+
+void AudioEngine::allNotesOff() {
+    push(EventType::AllNotesOff, 0, 0, 0);
+}
 
 void AudioEngine::push(EventType type, int channel, int a, int b) {
+    Event e{type, channel, a, b};
     std::lock_guard<std::mutex> lk(eventMutex_);
-    events_.push_back(Event{type, channel, a, b});
+    events_.push_back(std::move(e));
 }
 
 void AudioEngine::apply(const Event& e) {
     switch (e.type) {
-        case EventType::NoteOn:
-            if (e.b <= 0) tsf_channel_note_off(sf_, e.channel, e.a);
-            else tsf_channel_note_on(sf_, e.channel, e.a, std::min(e.b, 127) / 127.0f);
+        case EventType::NoteOn: {
+            const float vel = static_cast<float>(e.a) / 127.0f;
+            sf_->noteOn(e.channel, e.b, vel);
             break;
+        }
         case EventType::NoteOff:
-            tsf_channel_note_off(sf_, e.channel, e.a);
+            sf_->noteOff(e.channel, e.b);
             break;
         case EventType::Control:
-            tsf_channel_midi_control(sf_, e.channel, e.a, e.b);
+            sf_->control(e.channel, e.a, e.b);
             break;
         case EventType::PitchBend:
-            tsf_channel_set_pitchwheel(sf_, e.channel, e.a);
+            sf_->pitchBend(e.channel, e.a);
             break;
         case EventType::AllNotesOff:
-            tsf_note_off_all(sf_);
+            sf_->allNotesOff();
             break;
         case EventType::Preset:
-            tsf_channel_set_presetindex(sf_, e.channel, e.a);
+            sf_->setPreset(e.channel, e.a);
             break;
     }
 }
@@ -199,9 +196,15 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     auto* out = static_cast<float*>(audioData);
     const int samples = numFrames * 2;
 
-    // Nunca bloqueia na thread de áudio: se o SF2 está sendo trocado, devolve silêncio.
+    // Nunca bloqueia na thread de áudio: se o backend está sendo trocado, devolve silêncio.
     std::unique_lock<std::mutex> sfLock(sfMutex_, std::try_to_lock);
     if (!sfLock.owns_lock()) {
+        std::memset(out, 0, sizeof(float) * samples);
+        return oboe::DataCallbackResult::Continue;
+    }
+
+    if (!sf_) {
+        rtEvents_.clear();
         std::memset(out, 0, sizeof(float) * samples);
         return oboe::DataCallbackResult::Continue;
     }
@@ -211,16 +214,10 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
         if (ql.owns_lock()) rtEvents_.swap(events_);
     }
 
-    if (!sf_) {
-        rtEvents_.clear();
-        std::memset(out, 0, sizeof(float) * samples);
-        return oboe::DataCallbackResult::Continue;
-    }
-
     for (const Event& e : rtEvents_) apply(e);
     rtEvents_.clear();
 
-    tsf_render_float(sf_, out, numFrames, 0);
+    sf_->render(out, numFrames);
 
     const float vol = volume_.load();
     for (int i = 0; i < samples; i++) {
